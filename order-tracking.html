@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Track Your Order | OJA</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <header>
+        <h1><a href="index.html">OJA</a></h1>
+        <nav>
+            <ul>
+                <li><a href="index.html">Home</a></li>
+                <li><a href="index.html#product-list">Products</a></li>
+                <li><a href="cart.html">Cart</a></li>
+                <li><a href="order-tracking.html" class="active">Track Order</a></li>
+                <li><a href="login.html">Login</a></li>
+            </ul>
+        </nav>
+    </header>
+
+    <main class="order-tracking-container">
+        <h2>Track your order</h2>
+        <form id="order-tracking-form" class="order-tracking-form">
+            <label class="visually-hidden" for="order-reference">Order reference</label>
+            <input id="order-reference" name="reference" type="text" placeholder="Enter your order reference" required>
+            <button type="submit">Find order</button>
+        </form>
+        <section id="order-tracking-result" class="order-tracking-result" aria-live="polite"></section>
+    </main>
+
+    <script src="script.js"></script>
+</body>
+</html>

@@ -1,0 +1,24 @@
+# Operating system files
+.DS_Store
+Thumbs.db
+
+# Logs and editor data
+*.log
+node_modules/
+.vscode/
+
+# Python cache and environments
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+.env
+
+# Local database data
+db.sqlite3
+*.sqlite3
+
+# Django static/media outputs
+staticfiles/
+media/

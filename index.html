@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>OJA - YOUR MOBILE MARKET</title>
+    <link rel="icon" href="favicon.ico" type="image/x-icon">
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <header>
+        <h1><a href="index.html">OJA</a></h1>
+        <nav>
+            <ul>
+                <li><a href="index.html" class="active">Home</a></li>
+                <li><a href="index.html#product-list">Products</a></li>
+                <li><a href="cart.html">Cart</a></li>
+                <li><a href="order-tracking.html">Track Order</a></li>
+                <li><a href="login.html">Login</a></li>
+            </ul>
+        </nav>
+        <div class="search-container">
+            <form action="#" class="search-form">
+                <label for="search" class="visually-hidden">Search for products</label>
+                <input type="text" id="search" placeholder="Search for products..." name="search">
+                <button type="submit">Search</button>
+            </form>
+        </div>
+    </header>
+
+    <main>
+        <div class="main-container">
+            <aside id="category-sidebar">
+                <h3>Categories</h3>
+                <ul id="category-list">
+                    <!-- Categories will be dynamically inserted here -->
+                </ul>
+            </aside>
+            <section id="product-section">
+                <div class="hero-banner">
+                    <div class="hero-content">
+                        <h2>Your everyday essentials, delivered with care</h2>
+                        <p>From fresh groceries to home upgrades, tech essentials, and thoughtful gifts, OJA brings the best of daily living into one convenient marketplace.</p>
+                        <div class="hero-actions">
+                            <a href="#product-list" class="hero-btn">Shop Now</a>
+                            <a href="#category-sidebar" class="hero-btn secondary">Browse Categories</a>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="section-title-wrap">
+                    <h2>Featured Products</h2>
+                    <p id="catalog-status" class="catalog-status" aria-live="polite"></p>
+                </div>
+                <div id="product-list">
+                    <!-- Products will be dynamically inserted here -->
+                </div>
+            </section>
+        </div>
+    </main>
+
+    <footer>
+        <div class="footer-container">
+            <div class="footer-section">
+                <h3>About Us</h3>
+                <p>OJA is your one-stop shop for all your needs. We are committed to providing the best products at the best prices.</p>
+            </div>
+            <div class="footer-section">
+                <h3>Contact Us</h3>
+                <p>Email: iossupport@oja.com</p>
+                <p>Phone: +2349160985948</p>
+            </div>
+            <div class="footer-section">
+                <h3>Follow Us</h3>
+                <ul>
+                    <li><a href="#">Facebook</a></li>
+                    <li><a href="#">Twitter</a></li>
+                    <li><a href="#">Instagram</a></li>
+                </ul>
+            </div>
+            <div class="footer-section">
+                <h3>Project Documentation</h3>
+                <ul>
+                    <li><a href="README.md">README</a></li>
+                </ul>
+            </div>
+        </div>
+    </footer>
+
+    <script src="script.js"></script>
+</body>
+</html>
