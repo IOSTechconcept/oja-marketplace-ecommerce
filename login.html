@@ -8,7 +8,7 @@
 </head>
 <body>
     <header>
-        <h1><a href="index.html"><img class="brand-logo" src="oja-logo.png" alt="OJA - The Traditional Market"></a></h1>
+        <h1><a href="index.html" class="brand-link"><img class="brand-logo" src="oja-logo.png" alt="OJA - The Traditional Market"><span class="brand-name">OJA</span></a></h1>
         <nav>
             <ul>
                 <li><a href="index.html">Home</a></li>
@@ -38,6 +38,14 @@
                     <input type="password" id="password" required>
                 </div>
                 <button type="submit">Login</button>
+            </form>
+            <button type="button" id="forgot-password-toggle">Forgot password?</button>
+            <form id="forgot-password-form" hidden>
+                <div class="form-group">
+                    <label for="forgot-password-email">Email address</label>
+                    <input type="email" id="forgot-password-email" required>
+                </div>
+                <button type="submit">Send reset link</button>
             </form>
             <p>Don't have an account? <a href="signup.html">Sign up</a></p>
         </div>

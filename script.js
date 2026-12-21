@@ -1,7 +1,34 @@
 
 document.addEventListener('DOMContentLoaded', () => {
+    function addFooterBrand() {
+        let footer = document.querySelector('footer');
+        if (!footer) {
+            footer = document.createElement('footer');
+            document.body.appendChild(footer);
+        }
+
+        if (footer.querySelector('.footer-brand')) return;
+
+        const brand = document.createElement('div');
+        brand.className = 'footer-brand';
+        brand.textContent = `© OJA ${new Date().getFullYear()}`;
+        footer.appendChild(brand);
+    }
+
+    addFooterBrand();
+
     let allProducts = [];
     let cart = JSON.parse(localStorage.getItem('cart')) || [];
+    cart = cart
+        .filter(item => item && item.id != null)
+        .map(item => ({
+            id: item.id,
+            quantity: Math.min(99, Math.max(1, Number(item.quantity) || 1)),
+            name: String(item.name || 'Product'),
+            price: Math.max(0, Number(item.price) || 0),
+            image: item.image || 'market.jpg',
+            stock: item.stock == null ? 99 : Math.max(0, Number(item.stock) || 0)
+        }));
     const apiBaseUrl = window.OJA_API_BASE_URL || 'http://127.0.0.1:8000';
 
     function fetchProducts() {
@@ -28,11 +55,19 @@ document.addEventListener('DOMContentLoaded', () => {
     function addToCart(productId) {
         const product = allProducts.find(p => p.id == productId);
         if (product) {
+            if (product.is_active === false || Number(product.stock) <= 0) {
+                alert('This product is currently out of stock.');
+                return;
+            }
             const cartItem = cart.find(item => item.id == productId);
             if (cartItem) {
+                if (cartItem.quantity >= 99) {
+                    alert('You can add at most 99 units of each product.');
+                    return;
+                }
                 cartItem.quantity++;
             } else {
-                cart.push({ id: productId, quantity: 1, name: product.name, price: product.price, image: product.image });
+                cart.push({ id: productId, quantity: 1, name: product.name, price: product.price, image: product.image, stock: product.stock });
             }
             saveCart();
             updateCartCount();
@@ -51,6 +86,11 @@ document.addEventListener('DOMContentLoaded', () => {
     function updateQuantity(productId, change) {
         const cartItem = cart.find(item => item.id == productId);
         if (cartItem) {
+            const stockLimit = Math.min(99, cartItem.stock || 99);
+            if (change > 0 && cartItem.quantity >= stockLimit) {
+                alert(stockLimit === 0 ? 'This product is currently out of stock.' : `You can add at most ${stockLimit} units of this product.`);
+                return;
+            }
             cartItem.quantity += change;
             if (cartItem.quantity <= 0) {
                 removeFromCart(productId);
@@ -93,6 +133,9 @@ document.addEventListener('DOMContentLoaded', () => {
             return;
         }
 
+        const submitButton = form.querySelector('[type="submit"]');
+        if (submitButton?.disabled) return;
+
         const formData = new FormData(form);
         const name = String(formData.get('name') || '').trim();
         const email = String(formData.get('email') || '').trim();
@@ -104,7 +147,14 @@ document.addEventListener('DOMContentLoaded', () => {
             return;
         }
 
+        const zoneId = Number(form.elements.delivery_zone?.value);
+        if (!zoneId) {
+            alert('Please select a delivery zone.');
+            return;
+        }
+
         const payload = {
+            delivery_zone_id: zoneId,
             customer: {
                 name,
                 email,
@@ -118,6 +168,10 @@ document.addEventListener('DOMContentLoaded', () => {
         };
 
         try {
+            if (submitButton) {
+                submitButton.disabled = true;
+                submitButton.textContent = 'Processing...';
+            }
             const csrfToken = await getCsrfToken();
             const response = await fetch(`${apiBaseUrl}/payments/checkout/`, {
                 method: 'POST',
@@ -149,6 +203,11 @@ document.addEventListener('DOMContentLoaded', () => {
         } catch (error) {
             console.error('Checkout error:', error);
             alert(error.message || 'Unable to complete checkout. Please try again.');
+        } finally {
+            if (submitButton) {
+                submitButton.disabled = false;
+                submitButton.textContent = 'Place Order';
+            }
         }
     }
 
@@ -172,14 +231,14 @@ document.addEventListener('DOMContentLoaded', () => {
             const heading = document.createElement('h3');
             heading.textContent = `Order ${order.reference}`;
             const summary = document.createElement('p');
-            summary.textContent = `Status: ${order.status} | Total: $${Number(order.total).toFixed(2)}`;
+            summary.textContent = `Status: ${order.status} | Total: ₦${Number(order.total).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
             const placedAt = document.createElement('p');
             placedAt.textContent = `Placed: ${new Date(order.created_at).toLocaleString()}`;
             const itemList = document.createElement('ul');
 
             order.items.forEach(item => {
                 const listItem = document.createElement('li');
-                listItem.textContent = `${item.product_name} x ${item.quantity} - $${(Number(item.unit_price) * item.quantity).toFixed(2)}`;
+                listItem.textContent = `${item.product_name} x ${item.quantity} - ₦${(Number(item.unit_price) * item.quantity).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
                 itemList.appendChild(listItem);
             });
 
@@ -292,10 +351,10 @@ document.addEventListener('DOMContentLoaded', () => {
                             <div class="product-card-content">
                                 <span class="product-category">${product.category}</span>
                                 <h3>${product.name}</h3>
-                                <p>$${product.price.toFixed(2)}</p>
+                                <p>₦${product.price.toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
                             </div>
                         </a>
-                        <button data-product-id="${product.id}">Add to Cart</button>
+                        <button data-product-id="${product.id}" ${(product.is_active === false || product.stock <= 0) ? 'disabled' : ''}>${(product.is_active === false || product.stock <= 0) ? 'Out of Stock' : 'Add to Cart'}</button>
                     `;
                     grid.appendChild(productCard);
                 });
@@ -364,8 +423,8 @@ document.addEventListener('DOMContentLoaded', () => {
                             <div class="product-info">
                                 <h2>${product.name}</h2>
                                 <p>${product.description || ''}</p>
-                                <p class="price">$${product.price.toFixed(2)}</p>
-                                <button data-product-id="${product.id}">Add to Cart</button>
+                                <p class="price">₦${product.price.toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
+                                <button data-product-id="${product.id}" ${(product.is_active === false || product.stock <= 0) ? 'disabled' : ''}>${(product.is_active === false || product.stock <= 0) ? 'Out of Stock' : 'Add to Cart'}</button>
                             </div>
                         </div>
                     `;
@@ -400,7 +459,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     <img src="${item.image}" alt="${item.name}">
                     <div>
                         <h3>${item.name}</h3>
-                        <p>$${item.price.toFixed(2)}</p>
+                        <p>₦${item.price.toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
                         <div class="quantity-controls">
                             <button class="quantity-btn minus-btn" data-id="${item.id}">-</button>
                             <span>${item.quantity}</span>
@@ -419,14 +478,14 @@ document.addEventListener('DOMContentLoaded', () => {
                     <h4>Order placed</h4>
                     <p>Reference: ${lastOrder.reference}</p>
                     <p>Status: ${lastOrder.status}</p>
-                    <p>Total: $${Number(lastOrder.total).toFixed(2)}</p>
+                    <p>Total: ₦${Number(lastOrder.total).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
                     <a href="order-tracking.html?reference=${encodeURIComponent(lastOrder.reference)}">Track this order</a>
                 </div>
             ` : '';
 
             cartSummaryContainer.innerHTML = `
                 <h3>Cart Summary</h3>
-                <p>Total: $${totalPrice.toFixed(2)}</p>
+                <p>Total: ₦${totalPrice.toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
                 ${confirmationMarkup}
                 <form id="checkout-form" class="checkout-form">
                     <h4>Delivery Details</h4>
@@ -443,6 +502,12 @@ document.addEventListener('DOMContentLoaded', () => {
                             Phone number
                             <input type="tel" name="phone" value="" required>
                         </label>
+                        <label>
+                            Delivery zone
+                            <select name="delivery_zone" id="delivery-zone" required>
+                                <option value="">Loading zones...</option>
+                            </select>
+                        </label>
                         <label class="full-width">
                             Delivery address
                             <textarea name="address" rows="3" required></textarea>
@@ -457,6 +522,23 @@ document.addEventListener('DOMContentLoaded', () => {
 
             const checkoutForm = document.getElementById('checkout-form');
             if (checkoutForm) {
+                const deliveryZoneSelect = checkoutForm.elements.delivery_zone;
+                fetch(`${apiBaseUrl}/payments/delivery-zones/`)
+                    .then(response => response.ok ? response.json() : null)
+                    .then(result => {
+                        if (!result?.zones) return;
+                        deliveryZoneSelect.innerHTML = '<option value="">Select a delivery zone</option>';
+                        result.zones.forEach(zone => {
+                            const option = document.createElement('option');
+                            option.value = zone.id;
+                            option.textContent = `${zone.name} - ₦${Number(zone.fee).toLocaleString('en-NG', { maximumFractionDigits: 2 })}`;
+                            deliveryZoneSelect.appendChild(option);
+                        });
+                    })
+                    .catch(() => {
+                        deliveryZoneSelect.innerHTML = '<option value="">Unable to load delivery zones</option>';
+                    });
+
                 fetch(`${apiBaseUrl}/accounts/me/`, { credentials: 'include' })
                     .then(response => response.ok ? response.json() : null)
                     .then(result => {
@@ -467,6 +549,21 @@ document.addEventListener('DOMContentLoaded', () => {
                         checkoutForm.elements.address.value = result.user.address || '';
                     })
                     .catch(() => {});
+
+                checkoutForm.addEventListener('change', (event) => {
+                    if (event.target !== deliveryZoneSelect) return;
+                    const selected = deliveryZoneSelect.options[deliveryZoneSelect.selectedIndex];
+                    const feeText = selected?.textContent.split(' - ₦')[1];
+                    let summary = document.getElementById('checkout-total-breakdown');
+                    if (!summary) {
+                        summary = document.createElement('p');
+                        summary.id = 'checkout-total-breakdown';
+                        checkoutForm.before(summary);
+                    }
+                    summary.textContent = feeText
+                        ? `Subtotal: ₦${totalPrice.toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} | Delivery: ₦${feeText} | Total: ₦${(totalPrice + Number(String(feeText).replace(/,/g, ''))).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+                        : `Subtotal: ₦${totalPrice.toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+                });
 
                 checkoutForm.addEventListener('submit', (event) => {
                     event.preventDefault();
@@ -560,16 +657,72 @@ document.addEventListener('DOMContentLoaded', () => {
                         }
                         orderData.results.forEach(order => {
                             const article = document.createElement('article');
+                            const canCancel = ['pending', 'paid', 'processing'].includes(order.status);
+                            const canRefund = order.status === 'delivered';
                             article.innerHTML = `
                                 <h4>Order ${order.reference}</h4>
                                 <p>Status: ${order.status}</p>
-                                <p>Total: $${Number(order.total).toFixed(2)}</p>
+                                <p>Total: ₦${Number(order.total).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
                                 <a href="order-tracking.html?reference=${encodeURIComponent(order.reference)}">Track order</a>
+                                ${canCancel ? `<button type="button" class="order-action" data-action="cancel" data-reference="${order.reference}">Cancel order</button>` : ''}
+                                ${canRefund ? `<button type="button" class="order-action" data-action="refund" data-reference="${order.reference}">Request refund</button>` : ''}
                             `;
                             ordersList.appendChild(article);
                         });
+
+                        ordersList.addEventListener('click', async (event) => {
+                            const button = event.target.closest('[data-action]');
+                            if (!button) return;
+                            const action = button.dataset.action;
+                            const reference = button.dataset.reference;
+                            const reason = window.prompt(action === 'cancel' ? 'Reason for cancellation:' : 'Reason for refund:');
+                            if (action === 'refund' && !reason?.trim()) return;
+
+                            try {
+                                const csrfToken = await getCsrfToken('/accounts/csrf/');
+                                const endpoint = action === 'cancel' ? 'cancel' : 'refund';
+                                const response = await fetch(`${apiBaseUrl}/payments/orders/${encodeURIComponent(reference)}/${endpoint}/`, {
+                                    method: 'POST',
+                                    headers: {
+                                        'Content-Type': 'application/json',
+                                        'X-CSRFToken': csrfToken
+                                    },
+                                    credentials: 'include',
+                                    body: JSON.stringify({ reason: reason?.trim() || '' })
+                                });
+                                const result = await response.json();
+                                if (!response.ok) throw new Error(result.error || 'Unable to update this order.');
+                                window.location.reload();
+                            } catch (error) {
+                                alert(error.message || 'Unable to update this order.');
+                            }
+                        });
                     });
             });
+
+        const resendVerificationButton = document.getElementById('resend-verification-button');
+        const verificationStatus = document.getElementById('email-verification-status');
+        const verificationParam = new URLSearchParams(window.location.search).get('email_verified');
+        if (verificationParam === 'success') verificationStatus.textContent = 'Email verified successfully.';
+        if (verificationParam === 'failed') verificationStatus.textContent = 'This verification link is invalid or has expired.';
+
+        if (resendVerificationButton) {
+            resendVerificationButton.addEventListener('click', async () => {
+                try {
+                    const csrfToken = await getCsrfToken('/accounts/csrf/');
+                    const response = await fetch(`${apiBaseUrl}/accounts/verify-email/resend/`, {
+                        method: 'POST',
+                        headers: { 'X-CSRFToken': csrfToken },
+                        credentials: 'include'
+                    });
+                    const result = await response.json();
+                    if (!response.ok) throw new Error(result.error || 'Unable to resend verification email.');
+                    verificationStatus.textContent = 'Verification email sent.';
+                } catch (error) {
+                    verificationStatus.textContent = error.message || 'Unable to resend verification email.';
+                }
+            });
+        }
 
         profileForm.addEventListener('submit', async (event) => {
             event.preventDefault();
@@ -609,9 +762,77 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
+    const forgotToggle = document.getElementById('forgot-password-toggle');
+    const forgotForm = document.getElementById('forgot-password-form');
+    if (forgotToggle && forgotForm) {
+        forgotToggle.addEventListener('click', () => {
+            forgotForm.hidden = !forgotForm.hidden;
+        });
+    }
+
+    const resetPasswordForm = document.getElementById('reset-password-form');
+    if (resetPasswordForm) {
+        resetPasswordForm.addEventListener('submit', async (event) => {
+            event.preventDefault();
+            const params = new URLSearchParams(window.location.search);
+            const password = document.getElementById('reset-password').value;
+            const confirmPassword = document.getElementById('reset-confirm-password').value;
+            const status = document.getElementById('reset-password-status');
+            if (password !== confirmPassword) {
+                status.textContent = 'Passwords do not match.';
+                return;
+            }
+
+            try {
+                const csrfToken = await getCsrfToken('/accounts/csrf/');
+                const response = await fetch(`${apiBaseUrl}/accounts/password-reset/confirm/`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRFToken': csrfToken
+                    },
+                    credentials: 'include',
+                    body: JSON.stringify({
+                        uid: params.get('uid'),
+                        token: params.get('token'),
+                        password,
+                        confirm_password: confirmPassword
+                    })
+                });
+                const result = await response.json();
+                if (!response.ok) throw new Error(result.error || 'Unable to reset password.');
+                status.textContent = 'Password reset successful. You can now log in.';
+            } catch (error) {
+                status.textContent = error.message || 'Unable to reset password.';
+            }
+        });
+    }
+
     // Signup and Login
     const signupForm = document.getElementById('signup-form');
     const loginForm = document.getElementById('login-form');
+
+    if (forgotForm) {
+        forgotForm.addEventListener('submit', async (event) => {
+            event.preventDefault();
+            const email = document.getElementById('forgot-password-email').value.trim();
+            try {
+                const csrfToken = await getCsrfToken('/accounts/csrf/');
+                await fetch(`${apiBaseUrl}/accounts/password-reset/request/`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRFToken': csrfToken
+                    },
+                    credentials: 'include',
+                    body: JSON.stringify({ email })
+                });
+                alert('If that account exists, a password reset link has been sent.');
+            } catch (error) {
+                alert(error.message || 'Unable to request a password reset.');
+            }
+        });
+    }
 
     if (signupForm) {
         signupForm.addEventListener('submit', async (event) => {

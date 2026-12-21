@@ -1,0 +1,17 @@
+[
+  {
+    "id": 1001,
+    "sku": "OJA-GROCERY-001",
+    "name": "Replace with the real product name",
+    "brand": "Replace with the real brand",
+    "description": "Replace with an accurate product description",
+    "category": "Groceries",
+    "subcategory": "Pantry",
+    "variant": "Replacement variant",
+    "weight_kg": 1,
+    "price": 2500,
+    "stock": 0,
+    "image": "https://cdn.example.com/replace-with-real-product-image.jpg",
+    "is_active": false
+  }
+]

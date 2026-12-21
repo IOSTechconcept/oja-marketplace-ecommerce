@@ -1,14 +1,19 @@
 import json
 
+from django.conf import settings
 from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.models import User
 from django.contrib.auth.password_validation import validate_password
+from django.contrib.auth.tokens import default_token_generator
 from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
-from django.http import JsonResponse
+from django.core.mail import send_mail
+from django.http import HttpResponseRedirect, JsonResponse
 from django.middleware.csrf import get_token
 from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_GET, require_POST
+from django.utils.encoding import force_bytes, force_str
+from django.utils.http import urlsafe_base64_decode, urlsafe_base64_encode
 
 
 def profile_to_dict(user):
@@ -19,6 +24,7 @@ def profile_to_dict(user):
         'email': user.email,
         'phone': profile.phone,
         'address': profile.delivery_address,
+        'email_verified': profile.email_verified,
     }
 
 
@@ -26,6 +32,117 @@ def profile_to_dict(user):
 @ensure_csrf_cookie
 def csrf_token(request):
     return JsonResponse({'csrfToken': get_token(request)})
+
+
+def send_verification_email(request, user):
+    if not user.email:
+        return
+    uid = urlsafe_base64_encode(force_bytes(user.pk))
+    token = default_token_generator.make_token(user)
+    verification_url = request.build_absolute_uri(
+        f'/accounts/verify-email/{uid}/{token}/'
+    )
+    send_mail(
+        'Verify your OJA email address',
+        f'Verify your OJA account by opening: {verification_url}',
+        settings.DEFAULT_FROM_EMAIL,
+        [user.email],
+        fail_silently=False,
+    )
+
+
+@require_POST
+def resend_verification(request):
+    if not request.user.is_authenticated:
+        return JsonResponse({'error': 'Authentication required.'}, status=401)
+    if not request.user.email:
+        return JsonResponse({'error': 'No email address is configured.'}, status=400)
+    try:
+        send_verification_email(request, request.user)
+    except Exception:
+        return JsonResponse({'error': 'Unable to send verification email.'}, status=502)
+    return JsonResponse({'success': True})
+
+
+@require_GET
+def verify_email(request, uid, token):
+    try:
+        user_id = force_str(urlsafe_base64_decode(uid))
+        user = User.objects.get(pk=user_id)
+    except (User.DoesNotExist, ValueError, TypeError, OverflowError):
+        return HttpResponseRedirect(f'{settings.FRONTEND_ACCOUNT_URL}?email_verified=failed')
+
+    if not default_token_generator.check_token(user, token):
+        return HttpResponseRedirect(f'{settings.FRONTEND_ACCOUNT_URL}?email_verified=failed')
+
+    user.profile.email_verified = True
+    user.profile.save(update_fields=['email_verified'])
+    return HttpResponseRedirect(f'{settings.FRONTEND_ACCOUNT_URL}?email_verified=success')
+
+
+@require_POST
+def request_password_reset(request):
+    try:
+        payload = json.loads(request.body)
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        return JsonResponse({'error': 'Request body must be valid JSON.'}, status=400)
+
+    email = str(payload.get('email', '')).strip()
+    user = User.objects.filter(email__iexact=email).first() if email else None
+    if user:
+        uid = urlsafe_base64_encode(force_bytes(user.pk))
+        token = default_token_generator.make_token(user)
+        separator = '&' if '?' in settings.FRONTEND_RESET_PASSWORD_URL else '?'
+        reset_url = (
+            f'{settings.FRONTEND_RESET_PASSWORD_URL}{separator}'
+            f'uid={uid}&token={token}'
+        )
+        try:
+            send_mail(
+                'Reset your OJA password',
+                f'Reset your OJA password by opening: {reset_url}',
+                settings.DEFAULT_FROM_EMAIL,
+                [user.email],
+                fail_silently=False,
+            )
+        except Exception:
+            pass
+
+    return JsonResponse({'success': True})
+
+
+@require_POST
+def confirm_password_reset(request):
+    try:
+        payload = json.loads(request.body)
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        return JsonResponse({'error': 'Request body must be valid JSON.'}, status=400)
+
+    uid = str(payload.get('uid', ''))
+    token = str(payload.get('token', ''))
+    password = str(payload.get('password', ''))
+    confirm_password = str(payload.get('confirm_password', ''))
+
+    if password != confirm_password:
+        return JsonResponse({'error': 'Passwords do not match.'}, status=400)
+
+    try:
+        user_id = force_str(urlsafe_base64_decode(uid))
+        user = User.objects.get(pk=user_id)
+    except (User.DoesNotExist, ValueError, TypeError, OverflowError):
+        return JsonResponse({'error': 'Reset link is invalid or has expired.'}, status=400)
+
+    if not default_token_generator.check_token(user, token):
+        return JsonResponse({'error': 'Reset link is invalid or has expired.'}, status=400)
+
+    try:
+        validate_password(password, user)
+    except ValidationError as error:
+        return JsonResponse({'error': ' '.join(error.messages)}, status=400)
+
+    user.set_password(password)
+    user.save(update_fields=['password'])
+    return JsonResponse({'success': True})
 
 
 @require_POST
@@ -78,6 +195,13 @@ def register(request):
     )
     user.profile.phone = phone
     user.profile.save()
+
+    if email:
+        try:
+            send_verification_email(request, user)
+        except Exception:
+            pass
+
     login(request, user)
 
     return JsonResponse({'user': profile_to_dict(user)}, status=201)
@@ -157,6 +281,8 @@ def update_profile(request):
         user.email = email
     user.save()
 
+    if email and email.lower() != user.email.lower():
+        user.profile.email_verified = False
     user.profile.phone = phone
     user.profile.delivery_address = address
     user.profile.save()

@@ -34,14 +34,34 @@ class Command(BaseCommand):
         products = []
         for item in catalog:
             try:
+                price = Decimal(str(item['price']))
+                stock = int(item.get('stock', 0))
+                image = str(item.get('image', '')).strip()
+                sku = str(item.get('sku', '')).strip()
+
+                if price <= 0:
+                    raise InvalidOperation('Price must be greater than zero.')
+                if stock < 0:
+                    raise InvalidOperation('Stock cannot be negative.')
+                if 'placeholder' in image.lower() or 'via.placeholder' in image.lower():
+                    raise InvalidOperation('Placeholder images are not allowed.')
+                if not image.startswith(('http://', 'https://')):
+                    raise InvalidOperation('Each product image must be an HTTPS or HTTP URL.')
+
                 products.append({
                     'id': int(item['id']),
                     'name': item['name'],
                     'description': item.get('description', ''),
-                    'price': Decimal(str(item['price'])),
-                    'image': item.get('image', ''),
+                    'price': price,
+                    'image': image,
                     'category': item.get('category', ''),
                     'subcategory': item.get('subcategory'),
+                    'sku': sku,
+                    'brand': str(item.get('brand', '')).strip(),
+                    'variant': str(item.get('variant', '')).strip(),
+                    'weight_kg': item.get('weight_kg'),
+                    'stock': stock,
+                    'is_active': bool(item.get('is_active', True)) and stock > 0,
                 })
             except (KeyError, TypeError, ValueError, InvalidOperation) as error:
                 raise CommandError(f'Invalid product record: {item!r}') from error

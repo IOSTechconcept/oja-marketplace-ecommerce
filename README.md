@@ -74,7 +74,26 @@ Open:
 ```powershell
 cd oja
 python.exe manage.py test
+python.exe manage.py check --deploy
+python.exe manage.py collectstatic --noinput
 ```
+
+## Production Configuration
+
+Copy `oja/.env.example` to `oja/.env` locally or configure the same variables in the hosting provider.
+
+Production deployments require:
+
+- `SECRET_KEY` set to a unique random value
+- `DEBUG=False`
+- `ALLOWED_HOSTS` set to the backend domain
+- `CORS_ALLOWED_ORIGINS` and `CSRF_TRUSTED_ORIGINS` set to HTTPS frontend/backend domains
+- `DATABASE_URL` pointing to managed PostgreSQL
+- Live Paystack public and secret keys
+- `FRONTEND_TRACKING_URL` set to the deployed order-tracking page
+- HTTPS termination with `SECURE_SSL_REDIRECT=True`
+
+The repository includes a `Procfile` for Gunicorn and supports hosted PostgreSQL through `DATABASE_URL`. Serve the static HTML storefront from HTTPS-compatible static hosting, and configure it to call the deployed backend domain.
 
 Never commit `.env`, `db.sqlite3`, Paystack secret keys, or local database files.
 
