@@ -185,6 +185,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
             const result = await response.json();
             if (!response.ok) {
+                if (result.reference) {
+                    localStorage.setItem('lastOrder', JSON.stringify({
+                        reference: result.reference,
+                        status: result.status || 'failed',
+                        total: result.total
+                    }));
+                }
                 throw new Error(result.error || 'Checkout failed.');
             }
 
@@ -228,21 +235,57 @@ document.addEventListener('DOMContentLoaded', () => {
 
             orderResult.replaceChildren();
 
+            const statusLabels = {
+                pending: 'Pending payment', paid: 'Paid', processing: 'Processing', packed: 'Packed',
+                shipped: 'Shipped', out_for_delivery: 'Out for delivery', delivered: 'Delivered',
+                failed: 'Payment failed', cancelled: 'Cancelled', refund_requested: 'Refund requested', refunded: 'Refunded'
+            };
+            const stages = [
+                ['pending', 'Order placed'], ['paid', 'Payment confirmed'], ['processing', 'Processing'],
+                ['packed', 'Packed'], ['shipped', 'Shipped'], ['out_for_delivery', 'Out for delivery'], ['delivered', 'Delivered']
+            ];
+            const statusOrder = stages.map(stage => stage[0]);
+            const currentIndex = statusOrder.indexOf(order.status);
+
             const heading = document.createElement('h3');
             heading.textContent = `Order ${order.reference}`;
-            const summary = document.createElement('p');
-            summary.textContent = `Status: ${order.status} | Total: ₦${Number(order.total).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-            const placedAt = document.createElement('p');
-            placedAt.textContent = `Placed: ${new Date(order.created_at).toLocaleString()}`;
-            const itemList = document.createElement('ul');
 
-            order.items.forEach(item => {
+            const summary = document.createElement('div');
+            summary.className = 'order-summary-row';
+            summary.innerHTML = `<span class="order-status-badge status-${order.status}">${statusLabels[order.status] || order.status}</span><strong>₦${Number(order.total).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>`;
+
+            const placedAt = document.createElement('p');
+            placedAt.className = 'order-placed-at';
+            placedAt.textContent = `Placed ${new Date(order.created_at).toLocaleString()}`;
+
+            const timeline = document.createElement('ol');
+            timeline.className = 'fulfilment-timeline';
+            if (['cancelled', 'failed', 'refund_requested', 'refunded'].includes(order.status)) {
+                const step = document.createElement('li');
+                step.className = 'timeline-step is-current';
+                step.innerHTML = `<span></span><div><strong>${statusLabels[order.status]}</strong></div>`;
+                timeline.appendChild(step);
+            } else {
+                stages.forEach(([key, label], index) => {
+                    const step = document.createElement('li');
+                    step.className = `timeline-step ${index < currentIndex ? 'is-complete' : ''} ${index === currentIndex ? 'is-current' : ''}`;
+                    step.innerHTML = `<span></span><div><strong>${label}</strong></div>`;
+                    timeline.appendChild(step);
+                });
+            }
+
+            const itemHeading = document.createElement('h4');
+            itemHeading.textContent = 'Items';
+            const itemList = document.createElement('ul');
+            itemList.className = 'order-item-list';
+
+            (order.items || []).forEach(item => {
                 const listItem = document.createElement('li');
                 listItem.textContent = `${item.product_name} x ${item.quantity} - ₦${(Number(item.unit_price) * item.quantity).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
                 itemList.appendChild(listItem);
             });
 
-            orderResult.append(heading, summary, placedAt, itemList);
+            orderResult.append(heading, summary, placedAt, timeline, itemHeading, itemList);
         }
 
         orderTrackingForm.addEventListener('submit', async event => {
@@ -274,6 +317,14 @@ document.addEventListener('DOMContentLoaded', () => {
         const categoryList = document.getElementById('category-list');
         const searchForm = document.querySelector('.search-form');
         const catalogStatus = document.getElementById('catalog-status');
+        const brandFilter = document.getElementById('brand-filter');
+        const minPrice = document.getElementById('min-price');
+        const maxPrice = document.getElementById('max-price');
+        const inStockOnly = document.getElementById('in-stock-only');
+        const clearFilters = document.getElementById('clear-filters');
+        const sortProducts = document.getElementById('sort-products');
+        let selectedCategory = 'All';
+        let searchTerm = '';
 
         productList.innerHTML = '<p class="empty-state">Loading products...</p>';
         catalogStatus.textContent = 'Loading catalog...';
@@ -282,7 +333,8 @@ document.addEventListener('DOMContentLoaded', () => {
             .then(data => {
                 allProducts = data;
                 populateCategories(allProducts);
-                renderProducts(allProducts);
+                populateBrands(allProducts);
+                applyCatalogFilters();
             })
             .catch(error => {
                 console.error('Error fetching products:', error);
@@ -318,6 +370,31 @@ document.addEventListener('DOMContentLoaded', () => {
 
             if (!products.length) {
                 productList.innerHTML = '<p class="empty-state">No products match your search.</p>';
+                return;
+            }
+
+            if (sortProducts && sortProducts.value !== 'featured') {
+                const grid = document.createElement('div');
+                grid.className = 'category-product-grid catalog-flat-grid';
+
+                products.forEach(product => {
+                    const productCard = document.createElement('article');
+                    productCard.className = 'product-card';
+                    productCard.innerHTML = `
+                        <a href="product.html?id=${product.id}">
+                            <img src="${product.image}" alt="${product.name}" onerror="this.onerror=null;this.src='market.jpg'">
+                            <div class="product-card-content">
+                                <span class="product-category">${product.category}</span>
+                                <h3>${product.name}</h3>
+                                <p>₦${product.price.toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
+                            </div>
+                        </a>
+                        <button data-product-id="${product.id}" ${(product.is_active === false || product.stock <= 0) ? 'disabled' : ''}>${(product.is_active === false || product.stock <= 0) ? 'Out of Stock' : 'Add to Cart'}</button>
+                    `;
+                    grid.appendChild(productCard);
+                });
+
+                productList.appendChild(grid);
                 return;
             }
 
@@ -365,33 +442,80 @@ document.addEventListener('DOMContentLoaded', () => {
             });
         }
 
+        function populateBrands(products) {
+            const brands = [...new Set(products.map(product => product.brand).filter(Boolean))]
+                .sort((a, b) => a.localeCompare(b));
+
+            brands.forEach(brand => {
+                const option = document.createElement('option');
+                option.value = brand;
+                option.textContent = brand;
+                brandFilter.appendChild(option);
+            });
+        }
+
+        function applyCatalogFilters() {
+            const minimum = Number(minPrice.value);
+            const maximum = Number(maxPrice.value);
+            const brand = brandFilter.value;
+
+            let filteredProducts = allProducts.filter(product => {
+                const searchable = [product.name, product.category, product.subcategory, product.brand]
+                    .some(value => String(value || '').toLowerCase().includes(searchTerm));
+                const matchesCategory = selectedCategory === 'All' || product.category === selectedCategory;
+                const matchesBrand = brand === 'All' || product.brand === brand;
+                const matchesMinimum = minPrice.value === '' || product.price >= minimum;
+                const matchesMaximum = maxPrice.value === '' || product.price <= maximum;
+                const matchesStock = !inStockOnly.checked || (product.is_active !== false && product.stock > 0);
+
+                return searchable && matchesCategory && matchesBrand && matchesMinimum && matchesMaximum && matchesStock;
+            });
+
+            const sortValue = sortProducts.value;
+            filteredProducts = [...filteredProducts].sort((a, b) => {
+                if (sortValue === 'price-low') return a.price - b.price;
+                if (sortValue === 'price-high') return b.price - a.price;
+                if (sortValue === 'name') return a.name.localeCompare(b.name);
+                return a.id - b.id;
+            });
+
+            renderProducts(filteredProducts);
+        }
+
         categoryList.addEventListener('click', (e) => {
             if (e.target.tagName === 'A') {
                 e.preventDefault();
-                const category = e.target.dataset.category;
+                selectedCategory = e.target.dataset.category;
                 categoryList.querySelectorAll('a').forEach(link => link.classList.toggle('active', link === e.target));
-                const filteredProducts = category === 'All'
-                    ? allProducts
-                    : allProducts.filter(p => p.category === category);
-                renderProducts(filteredProducts);
+                applyCatalogFilters();
             }
         });
 
         if (searchForm) {
             searchForm.addEventListener('submit', (e) => {
                 e.preventDefault();
-                const searchTerm = e.target.search.value.toLowerCase().trim();
-                categoryList.querySelectorAll('a').forEach(link => link.classList.remove('active'));
-                const filteredProducts = searchTerm
-                    ? allProducts.filter(product =>
-                        [product.name, product.category, product.subcategory]
-                            .some(value => String(value || '').toLowerCase().includes(searchTerm))
-                    )
-                    : allProducts;
-                renderProducts(filteredProducts);
+                searchTerm = e.target.search.value.toLowerCase().trim();
+                applyCatalogFilters();
                 document.getElementById('product-section').scrollIntoView({ behavior: 'smooth', block: 'start' });
             });
         }
+
+        [brandFilter, minPrice, maxPrice, inStockOnly, sortProducts].forEach(control => {
+            control.addEventListener(control === minPrice || control === maxPrice ? 'input' : 'change', applyCatalogFilters);
+        });
+
+        clearFilters.addEventListener('click', () => {
+            selectedCategory = 'All';
+            searchTerm = '';
+            searchForm?.reset();
+            brandFilter.value = 'All';
+            minPrice.value = '';
+            maxPrice.value = '';
+            inStockOnly.checked = false;
+            sortProducts.value = 'featured';
+            categoryList.querySelectorAll('a').forEach(link => link.classList.toggle('active', link.dataset.category === 'All'));
+            applyCatalogFilters();
+        });
 
         productList.addEventListener('click', (e) => {
             if (e.target.tagName === 'BUTTON') {
@@ -475,17 +599,22 @@ document.addEventListener('DOMContentLoaded', () => {
             const lastOrder = JSON.parse(localStorage.getItem('lastOrder') || 'null');
             const confirmationMarkup = lastOrder ? `
                 <div class="order-confirmation">
-                    <h4>Order placed</h4>
+                    <h4>${lastOrder.status === 'failed' ? 'Payment needs attention' : 'Order placed'}</h4>
                     <p>Reference: ${lastOrder.reference}</p>
                     <p>Status: ${lastOrder.status}</p>
                     <p>Total: ₦${Number(lastOrder.total).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
+                    ${lastOrder.status === 'failed' ? '<button type="button" id="retry-payment" class="retry-payment">Retry payment</button>' : ''}
                     <a href="order-tracking.html?reference=${encodeURIComponent(lastOrder.reference)}">Track this order</a>
                 </div>
             ` : '';
 
             cartSummaryContainer.innerHTML = `
                 <h3>Cart Summary</h3>
-                <p>Total: ₦${totalPrice.toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
+                <div class="checkout-summary" id="checkout-summary">
+                    <div><span>Subtotal</span><strong>₦${totalPrice.toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong></div>
+                    <div><span>Delivery</span><strong id="checkout-delivery-fee">Select zone</strong></div>
+                    <div class="checkout-total"><span>Total</span><strong id="checkout-total">₦${totalPrice.toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong></div>
+                </div>
                 ${confirmationMarkup}
                 <form id="checkout-form" class="checkout-form">
                     <h4>Delivery Details</h4>
@@ -554,21 +683,44 @@ document.addEventListener('DOMContentLoaded', () => {
                     if (event.target !== deliveryZoneSelect) return;
                     const selected = deliveryZoneSelect.options[deliveryZoneSelect.selectedIndex];
                     const feeText = selected?.textContent.split(' - ₦')[1];
-                    let summary = document.getElementById('checkout-total-breakdown');
-                    if (!summary) {
-                        summary = document.createElement('p');
-                        summary.id = 'checkout-total-breakdown';
-                        checkoutForm.before(summary);
-                    }
-                    summary.textContent = feeText
-                        ? `Subtotal: ₦${totalPrice.toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} | Delivery: ₦${feeText} | Total: ₦${(totalPrice + Number(String(feeText).replace(/,/g, ''))).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-                        : `Subtotal: ₦${totalPrice.toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+                    const fee = feeText ? Number(String(feeText).replace(/,/g, '')) : 0;
+                    const deliveryFee = document.getElementById('checkout-delivery-fee');
+                    const checkoutTotal = document.getElementById('checkout-total');
+                    if (deliveryFee) deliveryFee.textContent = feeText ? `₦${fee.toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : 'Select zone';
+                    if (checkoutTotal) checkoutTotal.textContent = `₦${(totalPrice + fee).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
                 });
 
                 checkoutForm.addEventListener('submit', (event) => {
                     event.preventDefault();
                     checkoutCart(checkoutForm);
                 });
+
+                const retryPaymentButton = document.getElementById('retry-payment');
+                if (retryPaymentButton) {
+                    retryPaymentButton.addEventListener('click', async () => {
+                        retryPaymentButton.disabled = true;
+                        retryPaymentButton.textContent = 'Retrying...';
+                        try {
+                            const csrfToken = await getCsrfToken('/payments/csrf/');
+                            const retryResponse = await fetch(`${apiBaseUrl}/payments/initiate/`, {
+                                method: 'POST',
+                                headers: {
+                                    'Content-Type': 'application/json',
+                                    'X-CSRFToken': csrfToken
+                                },
+                                credentials: 'include',
+                                body: JSON.stringify({ reference: lastOrder.reference })
+                            });
+                            const retryResult = await retryResponse.json();
+                            if (!retryResponse.ok) throw new Error(retryResult.error || 'Unable to retry payment.');
+                            window.location.assign(retryResult.authorization_url);
+                        } catch (error) {
+                            retryPaymentButton.disabled = false;
+                            retryPaymentButton.textContent = 'Retry payment';
+                            alert(error.message || 'Unable to retry payment. Please try again.');
+                        }
+                    });
+                }
             }
 
             const removeButtons = document.querySelectorAll('.remove-from-cart');
@@ -659,13 +811,30 @@ document.addEventListener('DOMContentLoaded', () => {
                             const article = document.createElement('article');
                             const canCancel = ['pending', 'paid', 'processing'].includes(order.status);
                             const canRefund = order.status === 'delivered';
+                            const statusLabels = {
+                                pending: 'Pending payment', paid: 'Paid', processing: 'Processing', packed: 'Packed',
+                                shipped: 'Shipped', out_for_delivery: 'Out for delivery', delivered: 'Delivered',
+                                failed: 'Payment failed', cancelled: 'Cancelled', refund_requested: 'Refund requested', refunded: 'Refunded'
+                            };
+                            const itemCount = (order.items || []).reduce((total, item) => total + Number(item.quantity), 0);
+                            article.className = 'account-order-card';
                             article.innerHTML = `
-                                <h4>Order ${order.reference}</h4>
-                                <p>Status: ${order.status}</p>
-                                <p>Total: ₦${Number(order.total).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
-                                <a href="order-tracking.html?reference=${encodeURIComponent(order.reference)}">Track order</a>
-                                ${canCancel ? `<button type="button" class="order-action" data-action="cancel" data-reference="${order.reference}">Cancel order</button>` : ''}
-                                ${canRefund ? `<button type="button" class="order-action" data-action="refund" data-reference="${order.reference}">Request refund</button>` : ''}
+                                <div class="account-order-header">
+                                    <div>
+                                        <span class="order-date">${new Date(order.created_at).toLocaleDateString()}</span>
+                                        <h4>Order ${order.reference.slice(0, 8).toUpper()}</h4>
+                                    </div>
+                                    <span class="order-status-badge status-${order.status}">${statusLabels[order.status] || order.status}</span>
+                                </div>
+                                <div class="account-order-summary">
+                                    <div><span>Items</span><strong>${itemCount}</strong></div>
+                                    <div><span>Total</span><strong>₦${Number(order.total).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong></div>
+                                </div>
+                                <div class="account-order-actions">
+                                    <a href="order-tracking.html?reference=${encodeURIComponent(order.reference)}">Track order</a>
+                                    ${canCancel ? `<button type="button" class="order-action" data-action="cancel" data-reference="${order.reference}">Cancel order</button>` : ''}
+                                    ${canRefund ? `<button type="button" class="order-action" data-action="refund" data-reference="${order.reference}">Request refund</button>` : ''}
+                                </div>
                             `;
                             ordersList.appendChild(article);
                         });

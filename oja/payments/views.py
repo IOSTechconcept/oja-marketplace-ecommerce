@@ -42,6 +42,11 @@ def order_to_dict(order):
         'total': f'{order.total:.2f}',
         'paystack_reference': order.paystack_reference,
         'paid_at': order.paid_at.isoformat() if order.paid_at else None,
+        'processing_at': order.processing_at.isoformat() if order.processing_at else None,
+        'shipped_at': order.shipped_at.isoformat() if order.shipped_at else None,
+        'delivered_at': order.delivered_at.isoformat() if order.delivered_at else None,
+        'cancelled_at': order.cancelled_at.isoformat() if order.cancelled_at else None,
+        'refund_requested_at': order.refund_requested_at.isoformat() if order.refund_requested_at else None,
         'created_at': order.created_at.isoformat(),
         'items': [
             {
@@ -521,7 +526,7 @@ def verify_paystack_order(order):
         return None
 
     payment = data['data']
-    expected_amount = int(order.total * Decimal('100'))
+    expected_amount = int(Decimal(str(order.total)) * Decimal('100'))
     if (payment.get('status') == 'success'
             and payment.get('currency') == 'NGN'
             and int(payment.get('amount', 0)) == expected_amount):
